@@ -1,0 +1,564 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f6efe6">
+<title>Pet Care Tracker</title>
+<meta name="description" content="Carta interativa + carteirinha de saúde e remédios diários para pets. Demo.">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="img/icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#f6efe6; --paper:#fffaf3; --ink:#3b2f2a; --muted:#8a7a70;
+    --rose:#d9776b; --rose-soft:#f3d3cc; --line:#eadfd2;
+    --ok:#5f9e6e; --ok-soft:#dcefe0; --warn:#d99a2b; --warn-soft:#f8ebcf; --late:#c9524a; --late-soft:#f6d9d6;
+    --shadow:0 10px 30px rgba(80,50,30,.12);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{background:var(--bg);color:var(--ink);font-family:Nunito,system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+  body{min-height:100dvh;padding-bottom:140px}
+  img{display:block;max-width:100%}
+  button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+  .wrap{max-width:560px;margin:0 auto;padding:0 16px}
+
+  /* ---------- PERGUNTA ---------- */
+  #gate{position:fixed;inset:0;z-index:60;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:16px;transition:opacity .6s ease,visibility .6s}
+  #gate.gone{opacity:0;visibility:hidden}
+  .gate-box{width:100%;max-width:340px;text-align:center}
+  .gate-box h2{font-family:Caveat,cursive;font-size:36px;color:var(--rose);margin:10px 0 6px;font-weight:700}
+  .gate-box p{font-size:17px;margin-bottom:18px}
+  .gate-box form{display:flex;flex-direction:column;gap:10px}
+  .gate-box input{text-align:center;font-size:18px;padding:13px}
+  .gate-box .btn{padding:13px;font-size:16px}
+  #gate-msg{min-height:26px;margin-top:12px;font-family:Caveat,cursive;font-size:24px;color:var(--rose)}
+  .shake{animation:shake .4s}
+  @keyframes shake{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
+
+  /* ---------- ENVELOPE ---------- */
+  #envelope-screen{position:fixed;inset:0;z-index:50;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;transition:opacity .7s ease, visibility .7s}
+  #envelope-screen.gone{opacity:0;visibility:hidden}
+  .hint{font-family:Caveat,cursive;font-size:30px;color:var(--rose);margin-bottom:60px}
+  .envelope{position:relative;width:280px;height:180px;background:#c98e7e;border-radius:6px;box-shadow:var(--shadow);cursor:pointer}
+  .front{position:absolute;inset:0;z-index:3;background:#e9b8a8;border-radius:6px;clip-path:polygon(0 0,50% 58%,100% 0,100% 100%,0 100%)}
+  .flap{position:absolute;top:0;left:0;right:0;height:110px;transform-origin:top;transition:transform .6s ease;z-index:4}
+  .flap:before{content:"";position:absolute;inset:0;background:#dfa292;clip-path:polygon(0 0,100% 0,50% 100%);border-radius:6px 6px 0 0}
+  .seal{position:absolute;left:50%;top:104px;transform:translate(-50%,-50%);z-index:5;font-size:34px;transition:opacity .3s}
+  .envelope.open .flap{transform:rotateX(180deg);z-index:1}
+  .envelope.open .seal{opacity:0}
+  .peek{position:absolute;left:18px;right:18px;top:16px;bottom:10px;background:var(--paper);border-radius:4px;z-index:2;transition:transform .7s .35s ease;display:flex;align-items:flex-start;justify-content:center;padding-top:8px;font-family:Caveat,cursive;font-size:24px;color:var(--rose)}
+  .envelope.open .peek{transform:translateY(-80px)}
+  .paws-anim{font-size:22px;letter-spacing:10px;opacity:.6;animation:bob 2s ease-in-out infinite}
+  @keyframes bob{50%{transform:translateY(-6px)}}
+
+  /* ---------- HEADER / NAV ---------- */
+  header{padding:28px 0 8px;text-align:center}
+  header h1{font-family:Caveat,cursive;font-size:44px;line-height:1;color:var(--rose)}
+  header p{color:var(--muted);font-size:14px;margin-top:6px}
+  nav{position:fixed;bottom:0;left:0;right:0;z-index:20;background:rgba(255,250,243,.94);backdrop-filter:blur(10px);border-top:1px solid var(--line);padding:8px 16px calc(52px + env(safe-area-inset-bottom))}
+  nav .in{max-width:560px;margin:0 auto;display:flex;gap:8px}
+  nav button{flex:1;padding:12px 4px;border-radius:14px;font-weight:700;font-size:14px;white-space:nowrap;color:var(--muted)}
+  nav button.on{background:var(--rose-soft);color:var(--ink)}
+  .page{display:none;animation:fade .4s ease}
+  .page.on{display:block}
+  @keyframes fade{from{opacity:0;transform:translateY(8px)}}
+
+  /* ---------- CARTA ---------- */
+  .hero{border-radius:22px;overflow:hidden;box-shadow:var(--shadow);margin:14px 0 22px;position:relative}
+  .hero img{width:100%;aspect-ratio:4/4.3;object-fit:cover}
+  .hero span{position:absolute;bottom:12px;left:14px;background:rgba(255,250,243,.9);padding:6px 12px;border-radius:99px;font-family:Caveat,cursive;font-size:22px}
+  .letter{background:var(--paper);border-radius:18px;box-shadow:var(--shadow);padding:26px 22px;font-family:Caveat,cursive;font-size:25px;line-height:1.35;
+    background-image:repeating-linear-gradient(transparent 0 33px, var(--line) 33px 34px);background-position:0 18px}
+  .letter p{margin-bottom:14px}
+  .letter .sig{text-align:right;margin-top:6px}
+  .polaroid{width:190px;margin:26px auto 6px;background:#fff;padding:10px 10px 14px;border-radius:4px;box-shadow:0 8px 22px rgba(80,50,30,.18);transform:rotate(-3deg)}
+  .polaroid img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:2px}
+  .polaroid figcaption{font-family:Caveat,cursive;font-size:21px;line-height:1.15;text-align:center;margin-top:8px;color:var(--ink)}
+  .pet-notes{margin:26px 0 10px;display:grid;gap:14px}
+  .pet-note{display:flex;gap:14px;align-items:flex-start;background:var(--paper);border-radius:18px;padding:14px;box-shadow:0 4px 14px rgba(80,50,30,.07);opacity:0;transform:translateY(14px);transition:all .6s ease}
+  .pet-note.show{opacity:1;transform:none}
+  .pet-note img{width:72px;height:72px;border-radius:50%;object-fit:cover;flex-shrink:0;border:3px solid var(--rose-soft)}
+  .pet-note b{display:block;font-size:15px}
+  .pet-note small{color:var(--muted);font-size:12px}
+  .pet-note p{font-family:Caveat,cursive;font-size:22px;line-height:1.25;margin-top:4px}
+  .group{border-radius:22px;overflow:hidden;margin:24px 0 8px;box-shadow:var(--shadow)}
+  .group img{width:100%}
+  .final{text-align:center;font-family:Caveat,cursive;font-size:30px;color:var(--rose);margin:22px 0 10px}
+
+  /* ---------- CARTEIRINHA ---------- */
+  .summary{display:flex;gap:8px;margin:14px 0 18px;flex-wrap:wrap}
+  .chip{padding:7px 12px;border-radius:99px;font-size:13px;font-weight:700}
+  .chip.ok{background:var(--ok-soft);color:#2f6a3d}.chip.warn{background:var(--warn-soft);color:#8a5d0c}.chip.late{background:var(--late-soft);color:#8f2b24}
+  .pets{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+  .pet-card{background:var(--paper);border-radius:18px;padding:12px;text-align:center;box-shadow:0 4px 14px rgba(80,50,30,.07);position:relative}
+  .pet-card img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:14px}
+  .pet-card h3{margin-top:8px;font-size:17px}
+  .pet-card small{color:var(--muted);font-size:12px;display:block}
+  .dot{position:absolute;top:18px;right:18px;width:14px;height:14px;border-radius:50%;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.2)}
+  .dot.ok{background:var(--ok)}.dot.warn{background:var(--warn)}.dot.late{background:var(--late)}.dot.none{background:#ccc}
+
+  /* detail sheet */
+  #sheet{position:fixed;inset:0;z-index:40;background:rgba(40,25,20,.4);display:none;align-items:flex-end;justify-content:center}
+  #sheet.on{display:flex}
+  .sheet-in{background:var(--bg);width:100%;max-width:560px;max-height:92dvh;overflow:auto;border-radius:24px 24px 0 0;padding:18px 16px calc(70px + env(safe-area-inset-bottom));animation:up .3s ease}
+  @keyframes up{from{transform:translateY(40px);opacity:0}}
+  .sheet-head{display:flex;gap:14px;align-items:center;margin-bottom:16px}
+  .sheet-head img{width:70px;height:70px;border-radius:50%;object-fit:cover}
+  .sheet-head h2{font-size:22px}
+  .sheet-head small{color:var(--muted)}
+  .x{margin-left:auto;font-size:26px;width:40px;height:40px;border-radius:50%;background:var(--paper)}
+  .sec-title{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:800;margin:18px 0 8px}
+  .item{background:var(--paper);border-radius:14px;padding:12px 14px;margin-bottom:8px;display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center}
+  .item .name{font-weight:700}
+  .item .meta{font-size:13px;color:var(--muted);grid-column:1}
+  .badge{grid-row:1/3;grid-column:2;font-size:12px;font-weight:800;padding:6px 10px;border-radius:99px;text-align:center;white-space:nowrap}
+  .badge.ok{background:var(--ok-soft);color:#2f6a3d}.badge.warn{background:var(--warn-soft);color:#8a5d0c}.badge.late{background:var(--late-soft);color:#8f2b24}.badge.none{background:#eee;color:#777}
+  .row-actions{grid-column:1/3;display:none;gap:8px;margin-top:8px;flex-wrap:wrap;align-items:end}
+  .item.edit .row-actions{display:flex}
+  label{font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:3px}
+  input,textarea,select{font:inherit;font-size:16px;padding:9px 10px;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--ink);min-width:0}
+  textarea{width:100%;min-height:70px;resize:vertical}
+  .btn{background:var(--rose);color:#fff;padding:10px 14px;border-radius:12px;font-weight:700;font-size:14px}
+  .btn.ghost{background:var(--paper);color:var(--ink);border:1px solid var(--line)}
+  .btn.small{padding:7px 10px;font-size:13px}
+  .btn.today{background:var(--ok)}
+  .add-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+  .add-row > input{flex:1 1 120px}
+  .add-row label{min-width:140px}
+  .weights{display:flex;align-items:flex-end;gap:6px;height:90px;padding:8px 4px 0;background:var(--paper);border-radius:14px;margin-bottom:8px;overflow-x:auto}
+  .wbar{flex:0 0 34px;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10px;color:var(--muted)}
+  .wbar i{display:block;width:22px;background:var(--rose-soft);border-radius:6px 6px 2px 2px}
+  .wbar b{color:var(--ink);font-size:11px}
+  .empty{font-size:14px;color:var(--muted);padding:6px 2px}
+  /* ---------- HOJE ---------- */
+  .today-date{text-align:center;color:var(--muted);font-size:14px;margin-top:-2px}
+  .progress{background:var(--paper);border-radius:16px;padding:14px 16px;margin:16px 0;box-shadow:0 4px 14px rgba(80,50,30,.07)}
+  .progress b{font-size:18px}
+  .bar{height:10px;background:var(--line);border-radius:99px;margin-top:8px;overflow:hidden}
+  .bar i{display:block;height:100%;background:var(--ok);border-radius:99px;transition:width .4s}
+  .med-pet{background:var(--paper);border-radius:18px;padding:14px;margin-bottom:12px;box-shadow:0 4px 14px rgba(80,50,30,.07)}
+  .med-pet-head{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+  .med-pet-head img{width:52px;height:52px;border-radius:50%;object-fit:cover;border:3px solid var(--rose-soft)}
+  .med-pet-head b{font-size:17px}
+  .med-pet-head .all{margin-left:auto;font-size:22px}
+  .med{padding:10px 0;border-top:1px dashed var(--line)}
+  .med .mn{font-weight:700}
+  .med .md{font-size:13px;color:var(--muted)}
+  .doses{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+  .dose{padding:10px 14px;border-radius:12px;font-weight:800;font-size:15px;background:var(--bg);border:2px solid var(--line);min-width:84px}
+  .dose.done{background:var(--ok-soft);border-color:var(--ok);color:#2f6a3d}
+  .dose.late{background:var(--late-soft);border-color:var(--late);color:#8f2b24}
+  .lems{margin-top:6px;border-top:1px dashed var(--line);padding-top:8px;display:grid;gap:6px}
+  .lem{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:12px;background:var(--bg);font-size:15px}
+  .lem small{display:block;font-size:12px;color:var(--muted)}
+  .lem.warn{background:var(--warn-soft)} .lem.late{background:var(--late-soft)}
+  .lem.auto span{width:24px;text-align:center}
+  .chk{width:24px;height:24px;border-radius:50%;border:2px solid var(--muted);flex-shrink:0;background:#fff;transition:all .2s}
+  .chk.on{background:var(--ok);border-color:var(--ok)}
+  .nota{margin-top:8px;font-size:14px;color:var(--ink);background:var(--bg);border-radius:12px;padding:8px 10px;white-space:pre-wrap}
+  .lem-add{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+  .lem-add input[data-f="txt"]{flex:1 1 100%;min-width:0;font-size:16px;padding:9px 10px}
+  .lem-add input[type=date]{flex:1;min-width:0;padding:7px 8px;font-size:14px}
+  .pet-actions{display:flex;gap:8px;margin-top:10px}
+  .med-item{background:var(--paper);border-radius:14px;padding:12px 14px;margin-bottom:8px;display:flex;gap:10px;align-items:center}
+  .med-item div{flex:1}
+  .med-item small{color:var(--muted);font-size:13px;display:block}
+  .pill{position:absolute;top:14px;left:18px;font-size:16px;background:#fff;border-radius:99px;padding:1px 6px;box-shadow:0 1px 4px rgba(0,0,0,.15)}
+  .foot{font-size:12px;color:var(--muted);text-align:center;margin:26px 0 8px;line-height:1.6}
+  .foot button{text-decoration:underline;color:var(--muted);font-size:12px}
+</style>
+</head>
+<body>
+
+<!-- PERGUNTA -->
+<div id="gate">
+  <div class="gate-box">
+    <div style="font-size:40px">🔒🐾</div>
+    <h2>Só você sabe a resposta…</h2>
+    <p>Pergunta secreta da demo: <b>qual a senha?</b><br><small style="color:var(--muted)">(dica: <code>demo</code>)</small></p>
+    <form id="gate-form" autocomplete="off">
+      <input id="gate-in" type="text" placeholder="sua resposta" autocorrect="off" spellcheck="false">
+      <button class="btn" type="submit">Entrar ♡</button>
+    </form>
+    <div id="gate-msg"></div>
+  </div>
+</div>
+
+<!-- ENVELOPE -->
+<div id="envelope-screen">
+  <div class="hint">tem uma cartinha pra você</div>
+  <div class="envelope" id="env">
+    <div class="peek">pra você ♡</div>
+    <div class="front"></div>
+    <div class="flap"></div>
+    <div class="seal">🐾</div>
+  </div>
+  <div class="paws-anim">🐾🐾🐾</div>
+  <div style="color:var(--muted);font-size:14px">toca no envelope</div>
+</div>
+
+<!-- CARTA -->
+<main class="wrap">
+<section class="page on" id="p-carta">
+  <header>
+    <h1>Pra você ♡</h1>
+    <p>de mim e da turma de quatro patas</p>
+  </header>
+
+  <div class="hero">
+    <img src="img/capa.svg" alt="Ilustração de patinhas e coração">
+    <span>sua foto favorita aqui ♡</span>
+  </div>
+
+  <div class="letter" id="letter">
+    <!-- ✏️ Carta de exemplo: personalize aqui -->
+    <p>Oi, você,</p>
+    <p>Você cuida de todo mundo com uma paciência e um carinho enormes. Então eu fiz esse cantinho pra cuidar um pouquinho de você.</p>
+    <p>Uma parte é só pra lembrar o quanto você é amada. A outra é pra ajudar a cuidar da turma sem precisar guardar tudo na cabeça.</p>
+    <p class="sig">Com carinho ♡</p>
+  </div>
+
+  <figure class="polaroid">
+    <img src="img/polaroid.svg" alt="Espaço para uma foto do casal">
+    <figcaption>Uma foto especial<br>e uma frase só de vocês ♡</figcaption>
+  </figure>
+
+  <div class="pet-notes" id="notes"></div>
+  <div class="final">a gente te ama muito 🐾</div>
+</section>
+
+<!-- HOJE -->
+<section class="page" id="p-hoje">
+  <header>
+    <h1>Hoje</h1>
+  </header>
+  <div class="today-date" id="today-date"></div>
+  <div id="hoje"></div>
+</section>
+
+<!-- CARTEIRINHA -->
+<section class="page" id="p-saude">
+  <header>
+    <h1>Carteirinha</h1>
+    <p>vacinas, vermífugo, antipulgas e peso da família</p>
+  </header>
+  <div class="summary" id="summary"></div>
+  <div class="pets" id="pets"></div>
+  <div class="foot">
+    Os dados ficam salvos neste celular.<br>
+    <button id="exp">Salvar backup</button> · <button id="imp">Restaurar backup</button>
+    <input type="file" id="impfile" accept="application/json" hidden>
+  </div>
+</section>
+</main>
+
+<nav><div class="in">
+  <button class="on" data-p="p-carta">💌 Carta</button>
+  <button data-p="p-hoje">💊 Hoje</button>
+  <button data-p="p-saude">🩺 Carteirinha</button>
+</div></nav>
+
+<!-- DETALHE -->
+<div id="sheet"><div class="sheet-in" id="sheet-in"></div></div>
+
+<script>
+/* =========================================================
+   OS BICHOS — textos da carta escritos "por eles"
+   ========================================================= */
+const PETS = [
+  {id:'thor',    nome:'Thor',    tipo:'cao', remedioDiario:true, desc:'Cane Corso · o gigante',     foto:'img/thor.svg',
+   carta:'Eu sou do tamanho de um sofá, mas no seu colo eu viro filhote.'},
+  {id:'bolt',    nome:'Bolt',    tipo:'cao', remedioDiario:true, desc:'Blue heeler · o elétrico',   foto:'img/bolt.svg',
+   carta:'Eu corro atrás de tudo que se mexe. Mas o que eu mais gosto de ver chegando é você.'},
+  {id:'mel',     nome:'Mel',     tipo:'cao',  desc:'Red heeler · a vigia',      foto:'img/mel.svg',
+   carta:'Pode ir trabalhar tranquila que a casa tá comigo.'},
+  {id:'pipoca',  nome:'Pipoca',  tipo:'cao',  desc:'Vira-lata · três patas de pura atitude', foto:'img/pipoca.svg',
+   carta:'Com três patas eu ainda chego primeiro na porta quando você volta.'},
+  {id:'tigrao',  nome:'Tigrão',  tipo:'gato', desc:'O laranja',                 foto:'img/tigrao.svg',
+   carta:'Meu lugar favorito é do seu lado (ou em cima do seu teclado).'},
+  {id:'mia',     nome:'Mia',     tipo:'gata', desc:'Tricolor',                  foto:'img/mia.svg',
+   carta:'Eu finjo que não ligo pra você. Ligo muito.'},
+  {id:'luna',    nome:'Luna',    tipo:'gata', desc:'A mais quietinha',          foto:'img/luna.svg',
+   carta:'Quando você chega cansada, sou a primeira a deitar pertinho.'},
+];
+
+/* =========================================================
+   CUIDADOS — intervalos padrão (meses). Dá pra mudar no app.
+   ========================================================= */
+const CUIDADOS = {
+  cao:  [ {k:'v10',  nome:'Vacina V10/V8',      meses:12},
+          {k:'raiva',nome:'Antirrábica',        meses:12},
+          {k:'verm', nome:'Vermífugo',          meses:3},
+          {k:'pulga',nome:'Antipulgas/carrapato',meses:1} ],
+  gato: [ {k:'v4',   nome:'Vacina V4/V5',       meses:12},
+          {k:'raiva',nome:'Antirrábica',        meses:12},
+          {k:'verm', nome:'Vermífugo',          meses:3},
+          {k:'pulga',nome:'Antipulgas',         meses:1} ],
+};
+CUIDADOS.gata = CUIDADOS.gato;
+
+/* ---------- storage ---------- */
+const KEY='pet-care-tracker-v1';
+let db={};
+try{ db=JSON.parse(localStorage.getItem(KEY)||'{}') }catch(e){ db={} }
+function save(){ try{ localStorage.setItem(KEY,JSON.stringify(db)) }catch(e){} }
+function petData(id){ const d = db[id] ||= {itens:{}, pesos:[], obs:''}; d.meds ||= []; d.lembretes ||= []; return d }
+
+/* ---------- datas ---------- */
+const hoje=()=>{const d=new Date();d.setHours(0,0,0,0);return d};
+const iso=d=>d.toISOString().slice(0,10);
+const parse=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const fmt=s=>s?parse(s).toLocaleDateString('pt-BR',{day:'2-digit',month:'short',year:'2-digit'}).replace('.',''):'—';
+function addMeses(s,m){const d=parse(s);const day=d.getDate();d.setMonth(d.getMonth()+m);if(d.getDate()<day)d.setDate(0);return iso(d)}
+function status(item,meses){
+  if(!item||!item.data) return {cls:'none',txt:'sem registro',prox:null};
+  const prox=addMeses(item.data, item.meses??meses);
+  const dias=Math.round((parse(prox)-hoje())/864e5);
+  if(dias<0)  return {cls:'late',txt:`atrasado ${-dias}d`,prox,dias};
+  if(dias<=15)return {cls:'warn',txt:dias===0?'vence hoje':`vence em ${dias}d`,prox,dias};
+  return {cls:'ok',txt:'em dia',prox,dias};
+}
+function petStatus(p){
+  const order={late:3,warn:2,ok:1,none:0}; let worst='none', any=false;
+  for(const c of CUIDADOS[p.tipo]){const s=status(petData(p.id).itens[c.k],c.meses); if(s.cls!=='none')any=true; if(order[s.cls]>order[worst])worst=s.cls}
+  return any?worst:'none';
+}
+
+/* ---------- carta ---------- */
+const notes=document.getElementById('notes');
+notes.innerHTML=PETS.map(p=>`
+  <div class="pet-note"><img src="${p.foto}" alt="${p.nome}">
+  <div><b>${p.nome}</b><small>${p.desc}</small><p>${p.carta}</p></div></div>`).join('');
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('show');io.unobserve(e.target)}}),{threshold:.2});
+notes.querySelectorAll('.pet-note').forEach(n=>io.observe(n));
+
+/* ---------- envelope ---------- */
+const env=document.getElementById('env'), envScreen=document.getElementById('envelope-screen');
+env.addEventListener('click',()=>{
+  env.classList.add('open');setTimeout(()=>envScreen.classList.add('gone'),1300);
+  try{localStorage.setItem('carta-aberta','1')}catch(e){}
+});
+
+/* ---------- nav ---------- */
+function go(id){
+  document.querySelectorAll('.page').forEach(p=>p.classList.toggle('on',p.id===id));
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.p===id));
+  if(id==='p-saude')renderSaude();
+  if(id==='p-hoje')renderHoje();
+  window.scrollTo({top:0});
+}
+
+/* ---------- remédios diários ---------- */
+const agoraHM=()=>{const d=new Date();return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
+function medsAtivos(id){const t=iso(hoje());return petData(id).meds.filter(m=>!m.ate||m.ate>=t)}
+function logHoje(){const t=iso(hoje());db._log ||= {};return db._log[t] ||= {}}
+function limparLogs(){ if(!db._log)return; const lim=iso(new Date(Date.now()-90*864e5)); for(const k in db._log) if(k<lim) delete db._log[k] }
+
+function renderHoje(){
+  const t=hoje();
+  document.getElementById('today-date').textContent=t.toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'});
+  const log=logHoje(), agora=agoraHM();
+  let total=0, dadas=0;
+  const tHoje=iso(t);
+  const cards=PETS.map(p=>{
+    const d=petData(p.id), meds=medsAtivos(p.id);
+    /* vacinas/vermífugo/antipulgas vencendo ou atrasados entram como lembrete automático */
+    const auto=CUIDADOS[p.tipo].map(c=>({c,s:status(d.itens[c.k],c.meses)})).filter(x=>x.s.cls==='late'||x.s.cls==='warn')
+      .map(x=>`<div class="lem auto ${x.s.cls}"><span>🩺</span><div>${x.c.nome}<small>${x.s.txt}</small></div></div>`).join('');
+    const lems=d.lembretes.map(l=>{
+      const late=l.data&&l.data<tHoje, isToday=l.data===tHoje;
+      return `<div class="lem ${late?'late':isToday?'warn':''}"><button class="chk" data-done="${p.id}|${l.id}" aria-label="concluir"></button>
+        <div>${esc(l.txt)}${l.data?`<small>${isToday?'hoje':late?'atrasado · '+fmt(l.data):fmt(l.data)}</small>`:''}</div></div>`}).join('');
+    const nota=d.obs.trim()?`<div class="nota">📝 ${esc(d.obs.trim())}</div>`:'';
+    let todas=meds.length>0;
+    const lista=meds.map(m=>{
+      const doses=m.horarios.map(h=>{
+        const key=`${p.id}|${m.id}|${h}`, ok=!!log[key]; total++; if(ok)dadas++; else todas=false;
+        const cls=ok?'done':(h<agora?'late':'');
+        return `<button class="dose ${cls}" data-key="${key}">${ok?'✓ ':''}${h}</button>`}).join('');
+      return `<div class="med"><div class="mn">${esc(m.nome)}</div>
+        <div class="md">${esc(m.dose||'')}${m.ate?` · até ${fmt(m.ate)}`:''}</div>
+        <div class="doses">${doses}</div></div>`}).join('');
+    return `<div class="med-pet"><div class="med-pet-head"><img src="${p.foto}" alt=""><b>${p.nome}</b>${todas?'<span class="all">🎉</span>':''}</div>
+      ${lista}
+      ${auto||lems?`<div class="lems">${auto}${lems}</div>`:''}
+      ${nota}
+      <div class="lem-add" data-lemadd="${p.id}">
+        <input type="text" placeholder="+ lembrete ou anotação" data-f="txt">
+        <input type="date" data-f="data" title="data (opcional)">
+        <button class="btn small" data-f="ok">Add</button>
+      </div>
+      <div class="pet-actions">
+        <button class="btn ghost small" data-pet="${p.id}">💊 ${meds.length?'Editar remédios':'Remédio'}</button>
+        <button class="btn ghost small" data-obs="${p.id}">📝 Anotações</button>
+      </div></div>`}).join('');
+  const prog = total ? `<div class="progress"><b>${dadas} de ${total}</b> doses dadas hoje${dadas===total?' 💚':''}
+      <div class="bar"><i style="width:${dadas/total*100}%"></i></div></div>`
+    : `<div class="progress">Aqui ficam os remédios e lembretes de todo mundo. Toque em <b style="font-size:inherit">💊 Remédio</b> pra cadastrar, ou escreva um lembrete direto no card.</div>`;
+  document.getElementById('hoje').innerHTML=prog+cards+
+    `<div class="foot">Os horários em vermelho já passaram e ainda não foram marcados.<br>Tudo zera à meia-noite.</div>`;
+  document.querySelectorAll('#hoje .dose').forEach(b=>b.onclick=()=>{
+    const l=logHoje(), k=b.dataset.key; if(l[k])delete l[k]; else l[k]=agoraHM(); limparLogs(); save(); renderHoje();
+  });
+  document.querySelectorAll('#hoje [data-pet]').forEach(b=>b.onclick=()=>openPet(b.dataset.pet,true));
+  document.querySelectorAll('#hoje [data-obs]').forEach(b=>b.onclick=()=>{
+    openPet(b.dataset.obs); const o=document.getElementById('obs');
+    setTimeout(()=>{o.scrollIntoView({behavior:'smooth',block:'center'});o.focus({preventScroll:true})},250);
+  });
+  document.querySelectorAll('#hoje [data-done]').forEach(b=>b.onclick=()=>{
+    const [pid,lid]=b.dataset.done.split('|'); const d=petData(pid);
+    b.classList.add('on'); setTimeout(()=>{ d.lembretes=d.lembretes.filter(l=>l.id!==lid); save(); renderHoje() },350);
+  });
+  document.querySelectorAll('#hoje [data-lemadd]').forEach(box=>{
+    const txt=box.querySelector('[data-f="txt"]'), dt=box.querySelector('[data-f="data"]');
+    const add=()=>{ const v=txt.value.trim(); if(!v){txt.focus();return}
+      const d=petData(box.dataset.lemadd); d.lembretes.push({id:Date.now().toString(36),txt:v,data:dt.value||''});
+      d.lembretes.sort((a,b)=>(a.data||'9')<(b.data||'9')?-1:1); save(); renderHoje(); };
+    box.querySelector('[data-f="ok"]').onclick=add;
+    txt.onkeydown=e=>{ if(e.key==='Enter'){e.preventDefault();add()} };
+  });
+}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.p));
+
+/* ---------- carteirinha ---------- */
+function renderSaude(){
+  let c={late:0,warn:0,ok:0,none:0};
+  PETS.forEach(p=>CUIDADOS[p.tipo].forEach(k=>{c[status(petData(p.id).itens[k.k],k.meses).cls]++}));
+  const sm=[];
+  if(c.late)sm.push(`<span class="chip late">${c.late} atrasado${c.late>1?'s':''}</span>`);
+  if(c.warn)sm.push(`<span class="chip warn">${c.warn} vencendo em breve</span>`);
+  if(!c.late&&!c.warn&&c.ok)sm.push(`<span class="chip ok">tudo em dia ✓</span>`);
+  if(!c.ok&&!c.late&&!c.warn)sm.push(`<span class="chip" style="background:var(--paper)">toque num bichinho pra começar a preencher</span>`);
+  document.getElementById('summary').innerHTML=sm.join('');
+  document.getElementById('pets').innerHTML=PETS.map(p=>{
+    const pesos=petData(p.id).pesos; const ult=pesos.length?pesos[pesos.length-1].kg+' kg':'';
+    return `<button class="pet-card" data-id="${p.id}"><span class="dot ${petStatus(p)}"></span>${medsAtivos(p.id).length?'<span class="pill">💊</span>':''}
+      <img src="${p.foto}" alt="${p.nome}"><h3>${p.nome}</h3><small>${p.tipo==='cao'?'🐶':'🐱'} ${ult}</small></button>`}).join('');
+  document.querySelectorAll('.pet-card').forEach(b=>b.onclick=()=>openPet(b.dataset.id));
+}
+
+const sheet=document.getElementById('sheet'), sheetIn=document.getElementById('sheet-in');
+sheet.addEventListener('click',e=>{if(e.target===sheet)closeSheet()});
+function closeSheet(){sheet.classList.remove('on');renderSaude();renderHoje()}
+
+function openPet(id,focoRemedios){
+  const p=PETS.find(x=>x.id===id), d=petData(id);
+  const medsHtml=d.meds.map(m=>`<div class="med-item"><div><b>${esc(m.nome)}</b>
+      <small>${esc(m.dose||'')}${m.dose?' · ':''}${m.horarios.join(', ')}${m.ate?' · até '+fmt(m.ate):' · uso contínuo'}</small></div>
+      <button class="btn ghost small" data-delmed="${m.id}">Remover</button></div>`).join('') || '<div class="empty">Nenhum remédio diário.</div>';
+  const itens=CUIDADOS[p.tipo].map(c=>{
+    const it=d.itens[c.k]||{}; const m=it.meses??c.meses; const s=status(it,c.meses);
+    return `<div class="item" data-k="${c.k}">
+      <div class="name">${c.nome}</div>
+      <div class="meta">última: ${fmt(it.data)} · próxima: ${fmt(s.prox)}${it.prod?' · '+esc(it.prod):''}</div>
+      <span class="badge ${s.cls}">${s.txt}</span>
+      <div class="row-actions">
+        <label>data<input type="date" value="${it.data||''}" data-f="data"></label>
+        <label>a cada (meses)<input type="number" min="0.5" step="0.5" value="${m}" data-f="meses" style="width:90px"></label>
+        <label style="flex:1">produto/lote<input type="text" value="${esc(it.prod||'')}" data-f="prod" placeholder="opcional"></label>
+        <button class="btn small today" data-a="hoje">Feito hoje</button>
+        <button class="btn small" data-a="salvar">Salvar</button>
+      </div></div>`}).join('');
+  const pesos=d.pesos.slice(-10); const max=Math.max(...pesos.map(x=>x.kg),1);
+  const wchart=pesos.length?`<div class="weights">${pesos.map(w=>`<div class="wbar"><b>${w.kg}</b><i style="height:${Math.max(8,w.kg/max*55)}px"></i>${fmt(w.data).slice(0,6)}</div>`).join('')}</div>`:'<div class="empty">Nenhum peso registrado ainda.</div>';
+  sheetIn.innerHTML=`
+    <div class="sheet-head"><img src="${p.foto}" alt=""><div><h2>${p.nome}</h2><small>${p.desc}</small></div><button class="x" aria-label="fechar">×</button></div>
+    <div class="sec-title" id="sec-meds">💊 Remédios diários</div>
+    ${medsHtml}
+    <div class="add-row">
+      <input type="text" id="mnome" placeholder="nome do remédio">
+      <input type="text" id="mdose" placeholder="dose (ex: 1 comp, 2 ml)">
+    </div>
+    <div class="add-row">
+      <label style="flex:1">horários<input type="text" id="mhor" placeholder="08:00, 20:00" value="08:00"></label>
+      <label style="flex:1">até (vazio = contínuo)<input type="date" id="mate"></label>
+    </div>
+    <div class="add-row"><button class="btn" id="madd">Adicionar remédio</button></div>
+    <div class="sec-title">Cuidados <span style="text-transform:none;letter-spacing:0;font-weight:600">(toque pra editar)</span></div>
+    ${itens}
+    <div class="sec-title">Peso</div>
+    ${wchart}
+    <div class="add-row"><input type="number" step="0.1" min="0" placeholder="kg" id="wkg"><input type="date" id="wdt" value="${iso(hoje())}"><button class="btn" id="wadd">Adicionar</button>${d.pesos.length?'<button class="btn ghost" id="wdel">Apagar último</button>':''}</div>
+    <div class="sec-title">Observações</div>
+    <textarea id="obs" placeholder="alergias, medicação contínua, comportamento no vet...">${esc(d.obs)}</textarea>`;
+  sheet.classList.add('on');
+  sheetIn.querySelector('.x').onclick=closeSheet;
+  if(focoRemedios) sheetIn.scrollTop=0;
+  sheetIn.querySelector('#madd').onclick=()=>{
+    const nome=sheetIn.querySelector('#mnome').value.trim(); if(!nome){sheetIn.querySelector('#mnome').focus();return}
+    const horarios=[...new Set(sheetIn.querySelector('#mhor').value.split(/[,;\s]+/).map(h=>{
+      const m=h.match(/^(\d{1,2})(?:[:h](\d{2})?)?$/); if(!m)return null;
+      const H=+m[1], M=+(m[2]||0); if(H>23||M>59)return null;
+      return String(H).padStart(2,'0')+':'+String(M).padStart(2,'0')}).filter(Boolean))].sort();
+    if(!horarios.length){alert('Coloque pelo menos um horário, ex: 08:00');return}
+    d.meds.push({id:Date.now().toString(36),nome,dose:sheetIn.querySelector('#mdose').value.trim(),horarios,ate:sheetIn.querySelector('#mate').value||''});
+    save(); openPet(id,true);
+  };
+  sheetIn.querySelectorAll('[data-delmed]').forEach(b=>b.onclick=()=>{
+    if(!confirm('Remover esse remédio?'))return;
+    d.meds=d.meds.filter(m=>m.id!==b.dataset.delmed); save(); openPet(id,true);
+  });
+  sheetIn.querySelectorAll('.item').forEach(el=>{
+    el.addEventListener('click',e=>{ if(!e.target.closest('.row-actions')) el.classList.toggle('edit') });
+    const k=el.dataset.k;
+    const get=f=>el.querySelector(`[data-f="${f}"]`).value;
+    const commit=data=>{ const m=parseFloat(get('meses')); d.itens[k]={data, meses:isNaN(m)?undefined:m, prod:get('prod').trim()}; save(); openPet(id) };
+    el.querySelector('[data-a="hoje"]').onclick=()=>commit(iso(hoje()));
+    el.querySelector('[data-a="salvar"]').onclick=()=>{ const v=get('data'); if(v)commit(v); else { delete d.itens[k]; save(); openPet(id) } };
+  });
+  sheetIn.querySelector('#wadd').onclick=()=>{
+    const kg=parseFloat(sheetIn.querySelector('#wkg').value.replace(',','.')), dt=sheetIn.querySelector('#wdt').value;
+    if(!kg||!dt)return; d.pesos.push({kg:Math.round(kg*10)/10,data:dt}); d.pesos.sort((a,b)=>a.data<b.data?-1:1); save(); openPet(id);
+  };
+  const wdel=sheetIn.querySelector('#wdel'); if(wdel)wdel.onclick=()=>{d.pesos.pop();save();openPet(id)};
+  sheetIn.querySelector('#obs').oninput=e=>{d.obs=e.target.value;save()};
+}
+function esc(s){return String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+
+/* ---------- backup ---------- */
+document.getElementById('exp').onclick=()=>{
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([JSON.stringify(db,null,1)],{type:'application/json'}));
+  a.download=`carteirinha-${iso(hoje())}.json`; a.click();
+};
+document.getElementById('imp').onclick=()=>document.getElementById('impfile').click();
+document.getElementById('impfile').onchange=async e=>{
+  const f=e.target.files[0]; if(!f)return;
+  try{ db=JSON.parse(await f.text()); save(); renderSaude(); alert('Backup restaurado!') }catch(_){ alert('Arquivo inválido') }
+};
+
+/* ---------- pergunta secreta ---------- */
+const gate=document.getElementById('gate');
+let liberado=false; try{liberado=localStorage.getItem('liberado')==='1'}catch(e){}
+if(liberado) gate.classList.add('gone');
+document.getElementById('gate-form').onsubmit=async e=>{
+  e.preventDefault();
+  const v=document.getElementById('gate-in').value.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z]/g,'');
+  const msg=document.getElementById('gate-msg');
+  /* Troque RESPOSTAS_HASH pelo SHA-256 da sua resposta normalizada (minúsculas, sem acento/espaço).
+     Node: require('crypto').createHash('sha256').update('suaresposta').digest('hex') */
+  const RESPOSTAS_HASH=['2a97516c354b68848cdbd8f54a226a0a55b21ed138e207ad6c5cbb9c00aa5aea']; // "demo"
+  const buf=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v));
+  const hex=[...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,'0')).join('');
+  if(RESPOSTAS_HASH.includes(hex)){
+    msg.textContent='acertou ♡';
+    try{localStorage.setItem('liberado','1')}catch(_){}
+    setTimeout(()=>gate.classList.add('gone'),900);
+  }else{
+    const box=document.querySelector('.gate-box'); box.classList.remove('shake'); void box.offsetWidth; box.classList.add('shake');
+    msg.textContent=v?'hmm… pensa de novo 🥺':'escreve a resposta 🙂';
+  }
+};
+
+/* ---------- início: depois da primeira vez, abre direto nos remédios de hoje ---------- */
+let jaAbriu=false; try{jaAbriu=localStorage.getItem('carta-aberta')==='1'}catch(e){}
+if(location.hash==='#saude'){envScreen.classList.add('gone');go('p-saude')}
+else if(location.hash==='#hoje'||jaAbriu){envScreen.classList.add('gone');go('p-hoje')}
+/* atualiza os horários atrasados a cada minuto e quando ela volta pro app */
+setInterval(()=>{ if(document.getElementById('p-hoje').classList.contains('on') && !sheet.classList.contains('on')) renderHoje() },60000);
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden && document.getElementById('p-hoje').classList.contains('on')) renderHoje() });
+</script>
+</body>
+</html>
